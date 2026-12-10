@@ -201,6 +201,7 @@ dependencies = [
  "poise",
  "reqwest 0.13.1",
  "serde",
+ "serde_json",
  "serenity",
  "tokio",
  "tracing",

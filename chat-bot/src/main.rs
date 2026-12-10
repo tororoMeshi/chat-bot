@@ -76,8 +76,8 @@ struct Data {
 type Error = anyhow::Error;
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct GeminiRequest {
-    #[serde(rename = "systemInstruction")]
     system_instruction: GeminiContent,
     contents: Vec<GeminiContent>,
 }
@@ -104,11 +104,21 @@ enum HistoryMessage {
 struct GeminiResponse {
     #[serde(default)]
     candidates: Vec<GeminiCandidate>,
+    #[serde(rename = "promptFeedback")]
+    prompt_feedback: Option<GeminiPromptFeedback>,
+}
+
+#[derive(Deserialize)]
+struct GeminiPromptFeedback {
+    #[serde(rename = "blockReason")]
+    block_reason: Option<String>,
 }
 
 #[derive(Deserialize)]
 struct GeminiCandidate {
-    content: GeminiContentReply,
+    content: Option<GeminiContentReply>,
+    #[serde(rename = "finishReason")]
+    finish_reason: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -121,6 +131,8 @@ struct GeminiContentReply {
 struct GeminiPartReply {
     #[serde(default)]
     text: String,
+    #[serde(default)]
+    thought: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -270,7 +282,7 @@ async fn q(ctx: poise::Context<'_, Data, Error>, #[rest] input: Option<String>) 
     let answer = match answer {
         Ok(answer) => answer,
         Err(err) => {
-            error!(error = %err, "Gemini request did not produce an answer");
+            error!(model = %data.config.gemini_model, error = %err, "Gemini request did not produce an answer");
             msg.channel_id
                 .say(serenity_ctx, COMMON_ERROR_MESSAGE)
                 .await?;
@@ -452,11 +464,11 @@ fn build_contents(
     contents
 }
 
-async fn call_gemini(
+fn build_gemini_request(
     data: &Data,
     system_instruction: String,
     contents: Vec<GeminiContent>,
-) -> Result<String> {
+) -> reqwest::RequestBuilder {
     let url = format!(
         "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent",
         data.config.gemini_model
@@ -474,24 +486,21 @@ async fn call_gemini(
         .expect("GEMINI_API_KEY was validated at startup");
     api_key.set_sensitive(true);
 
-    let response = match data
-        .http_client
+    data.http_client
         .post(url)
         .header("x-goog-api-key", api_key)
         .json(&body)
+}
+
+async fn call_gemini(
+    data: &Data,
+    system_instruction: String,
+    contents: Vec<GeminiContent>,
+) -> Result<String> {
+    let response = build_gemini_request(data, system_instruction, contents)
         .send()
         .await
-    {
-        Ok(response) => response,
-        Err(err) => {
-            error!(
-                is_timeout = err.is_timeout(),
-                status = ?err.status(),
-                "Gemini HTTP request failed"
-            );
-            return Err(anyhow!("Gemini HTTP request failed"));
-        }
-    };
+        .map_err(gemini_http_error)?;
 
     let status = response.status();
     if !status.is_success() {
@@ -503,25 +512,48 @@ async fn call_gemini(
         return Err(anyhow!("Gemini returned status {status}"));
     }
 
-    let response: GeminiResponse = response.json().await.map_err(|err| {
-        error!(error = %err, "failed to decode Gemini response");
-        anyhow!("invalid Gemini response")
-    })?;
-    let answer = response
+    let response: GeminiResponse = response.json().await.map_err(gemini_http_error)?;
+    extract_gemini_answer(response)
+}
+
+fn gemini_http_error(err: reqwest::Error) -> Error {
+    if err.is_timeout() {
+        anyhow!("Gemini HTTP request timed out")
+    } else if err.is_connect() {
+        anyhow!("Gemini HTTP connection failed")
+    } else if err.is_decode() {
+        anyhow!("could not decode Gemini response as JSON")
+    } else if err.is_body() {
+        anyhow!("could not read Gemini HTTP response body")
+    } else {
+        anyhow!("Gemini HTTP request failed")
+    }
+}
+
+fn extract_gemini_answer(response: GeminiResponse) -> Result<String> {
+    if let Some(reason) = response
+        .prompt_feedback
+        .and_then(|feedback| feedback.block_reason)
+    {
+        return Err(anyhow!("Gemini blocked the prompt (blockReason={reason})"));
+    }
+    let candidate = response
         .candidates
         .first()
-        .map(|candidate| {
-            candidate
-                .content
-                .parts
-                .iter()
-                .map(|part| part.text.as_str())
-                .collect::<String>()
-        })
-        .unwrap_or_default();
+        .ok_or_else(|| anyhow!("Gemini returned no candidates"))?;
+    let answer = candidate
+        .content
+        .iter()
+        .flat_map(|content| &content.parts)
+        .filter(|part| !part.thought)
+        .map(|part| part.text.as_str())
+        .collect::<String>();
     let answer = answer.trim();
     if answer.is_empty() {
-        return Err(anyhow!("Gemini returned an empty answer"));
+        let reason = candidate.finish_reason.as_deref().unwrap_or("unspecified");
+        return Err(anyhow!(
+            "Gemini returned an empty answer (finishReason={reason})"
+        ));
     }
     Ok(answer.to_owned())
 }
@@ -541,6 +573,139 @@ fn truncate_reply(reply: &str, max_chars: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::{json, Value};
+
+    #[test]
+    fn builds_the_same_request_body_for_both_flash_lite_models() {
+        for model in ["gemini-3.5-flash-lite", "gemini-2.5-flash-lite"] {
+            let data = gemini_test_data(model.into(), "test-key".into()).unwrap();
+            let request = build_gemini_request(
+                &data,
+                "persona".into(),
+                build_contents(
+                    vec![
+                        HistoryMessage::User {
+                            speaker: "Alice".into(),
+                            content: "hello".into(),
+                        },
+                        HistoryMessage::Model("hi".into()),
+                    ],
+                    "Bob",
+                    "question",
+                ),
+            )
+            .build()
+            .unwrap();
+            assert_eq!(request.method(), reqwest::Method::POST);
+            assert_eq!(
+                request.url().as_str(),
+                format!("https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"),
+            );
+            let body = request.body().unwrap().as_bytes().unwrap();
+            assert_eq!(
+                serde_json::from_slice::<Value>(body).unwrap(),
+                json!({
+                    "systemInstruction": {"parts": [{"text": "persona"}]},
+                    "contents": [
+                        {"role": "user", "parts": [{"text": "Alice: hello"}]},
+                        {"role": "model", "parts": [{"text": "hi"}]},
+                        {"role": "user", "parts": [{"text": "Bob: question"}]}
+                    ]
+                })
+            );
+        }
+    }
+
+    fn parse_answer(response: Value) -> Result<String> {
+        extract_gemini_answer(serde_json::from_value(response)?)
+    }
+
+    #[test]
+    fn joins_only_final_text_from_first_candidate() {
+        let answer = parse_answer(json!({"candidates": [
+            {"content": {"parts": [
+                {"text": "internal summary", "thought": true},
+                {"text": " answer", "thoughtSignature": "opaque"},
+                {"functionCall": {"name": "unused"}},
+                {"text": " text ", "thought": false}
+            ]}},
+            {"content": {"parts": [{"text": "other candidate"}]}}
+        ]}))
+        .unwrap();
+        assert_eq!(answer, "answer text");
+    }
+
+    #[test]
+    fn diagnoses_responses_without_final_text() {
+        for (response, expected) in [
+            (
+                json!({"promptFeedback": {"blockReason": "SAFETY"}}),
+                "blockReason=SAFETY",
+            ),
+            (json!({"candidates": []}), "no candidates"),
+            (
+                json!({"candidates": [{"finishReason": "SAFETY"}]}),
+                "finishReason=SAFETY",
+            ),
+            (
+                json!({"candidates": [{"finishReason": "MAX_TOKENS", "content": {"parts": [
+                    {"text": "summary", "thought": true},
+                    {"text": " "}
+                ]}}]}),
+                "finishReason=MAX_TOKENS",
+            ),
+        ] {
+            assert!(parse_answer(response)
+                .unwrap_err()
+                .to_string()
+                .contains(expected));
+        }
+    }
+
+    fn gemini_test_data(gemini_model: String, gemini_api_key: String) -> Result<Data> {
+        reqwest::header::HeaderValue::from_str(&gemini_api_key)
+            .context("GEMINI_API_KEY contains invalid header characters")?;
+        Ok(Data {
+            config: Config {
+                discord_token: String::new(),
+                gemini_api_key,
+                gemini_model,
+                allowed_channel_id: ChannelId::new(1),
+                history_limit: 5,
+            },
+            http_client: reqwest::Client::builder().timeout(HTTP_TIMEOUT).build()?,
+            prompt: PROMPT_TEMPLATE,
+            gemini_permits: Semaphore::new(1),
+            cooldowns: Mutex::new(HashMap::new()),
+            bot_user_id: UserId::new(1),
+        })
+    }
+
+    #[tokio::test]
+    #[ignore = "requires GEMINI_MODEL, GEMINI_API_KEY and network access"]
+    async fn gemini_live() -> Result<()> {
+        let data = gemini_test_data(
+            required_env("GEMINI_MODEL")?,
+            required_env("GEMINI_API_KEY")?,
+        )?;
+        let contents = build_contents(
+            vec![
+                HistoryMessage::User {
+                    speaker: "Tester".into(),
+                    content: "Say PING.".into(),
+                },
+                HistoryMessage::Model("PING".into()),
+            ],
+            "Tester",
+            "Reply with exactly PONG.",
+        );
+        let answer = call_gemini(&data, "Return only the requested word.".into(), contents).await?;
+        anyhow::ensure!(
+            answer == "PONG",
+            "Gemini returned unexpected smoke-test text"
+        );
+        Ok(())
+    }
 
     #[test]
     fn removes_q_prefix() {
@@ -638,28 +803,6 @@ mod tests {
             .contains("[Conversation history]")
             && !content.parts[0].text.contains("[Current speaker]")
             && !content.parts[0].text.contains("[Current request]")));
-    }
-
-    #[test]
-    fn keeps_system_instruction_and_contents_in_separate_request_fields() {
-        let request = GeminiRequest {
-            system_instruction: GeminiContent {
-                role: None,
-                parts: vec![GeminiPart {
-                    text: "system".to_string(),
-                }],
-            },
-            contents: vec![GeminiContent {
-                role: Some("user"),
-                parts: vec![GeminiPart {
-                    text: "user content".to_string(),
-                }],
-            }],
-        };
-
-        assert_eq!(request.system_instruction.parts[0].text, "system");
-        assert_eq!(request.contents[0].parts[0].text, "user content");
-        assert_eq!(request.contents[0].role, Some("user"));
     }
 
     #[test]
