@@ -1,0 +1,38 @@
+{
+  "status": "completed",
+  "usage": {
+    "total_tokens": 280,
+    "total_input_tokens": 242,
+    "input_tokens_by_modality": [
+      {
+        "modality": "text",
+        "tokens": 242
+      }
+    ],
+    "total_cached_tokens": 0,
+    "total_output_tokens": 38,
+    "total_tool_use_tokens": 0,
+    "total_thought_tokens": 0,
+    "initial_input_tokens": 242
+  },
+  "created": "2026-12-11T14:40:36Z",
+  "updated": "2026-12-11T14:40:36Z",
+  "service_tier": "standard",
+  "steps": [
+    {
+      "signature": "[REDACTED]",
+      "type": "thought"
+    },
+    {
+      "content": [
+        {
+          "text": "アンタねぇ、さっき言ったでしょ！「銀河サンド」よ！もう、物忘れ激しいんだから…仕方ないんだからね！しっかり覚えてよね！",
+          "type": "text"
+        }
+      ],
+      "type": "model_output"
+    }
+  ],
+  "object": "interaction",
+  "model": "gemini-3.5-flash-lite"
+}

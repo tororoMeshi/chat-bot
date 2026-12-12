@@ -18,6 +18,7 @@ const MAX_CONCURRENT_REQUESTS: usize = 2;
 const MAX_HISTORY_LIMIT: usize = 20;
 const USER_COOLDOWN: Duration = Duration::from_secs(5);
 const HTTP_TIMEOUT: Duration = Duration::from_secs(20);
+const GEMINI_INTERACTIONS_URL: &str = "https://generativelanguage.googleapis.com/v1/interactions";
 
 const BUSY_MESSAGE: &str = "今は少し混み合っているわ。少し待ってから試して。";
 const COMMON_ERROR_MESSAGE: &str = "今は回答を取得できなかったわ。少し待ってから試して。";
@@ -76,22 +77,25 @@ struct Data {
 type Error = anyhow::Error;
 
 #[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct GeminiRequest {
-    system_instruction: GeminiContent,
-    contents: Vec<GeminiContent>,
+struct GeminiRequest<'a> {
+    model: &'a str,
+    system_instruction: String,
+    input: Vec<GeminiInputStep>,
+    store: bool,
+    stream: bool,
 }
 
-#[derive(Serialize)]
-struct GeminiContent {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    role: Option<&'static str>,
-    parts: Vec<GeminiPart>,
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum GeminiInputStep {
+    UserInput { content: [GeminiContent; 1] },
+    ModelOutput { content: [GeminiContent; 1] },
 }
 
-#[derive(Serialize)]
-struct GeminiPart {
-    text: String,
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum GeminiContent {
+    Text { text: String },
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -102,37 +106,29 @@ enum HistoryMessage {
 
 #[derive(Deserialize)]
 struct GeminiResponse {
-    #[serde(default)]
-    candidates: Vec<GeminiCandidate>,
-    #[serde(rename = "promptFeedback")]
-    prompt_feedback: Option<GeminiPromptFeedback>,
+    status: InteractionStatus,
+    steps: Vec<GeminiOutputStep>,
 }
 
 #[derive(Deserialize)]
-struct GeminiPromptFeedback {
-    #[serde(rename = "blockReason")]
-    block_reason: Option<String>,
+#[serde(rename_all = "snake_case")]
+enum InteractionStatus {
+    Completed,
+    #[serde(other)]
+    Other,
 }
 
 #[derive(Deserialize)]
-struct GeminiCandidate {
-    content: Option<GeminiContentReply>,
-    #[serde(rename = "finishReason")]
-    finish_reason: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct GeminiContentReply {
-    #[serde(default)]
-    parts: Vec<GeminiPartReply>,
-}
-
-#[derive(Deserialize)]
-struct GeminiPartReply {
-    #[serde(default)]
-    text: String,
-    #[serde(default)]
-    thought: bool,
+#[serde(tag = "type", rename_all = "snake_case")]
+enum GeminiOutputStep {
+    UserInput {
+        #[serde(rename = "content")]
+        _content: Vec<GeminiContent>,
+    },
+    Thought,
+    ModelOutput {
+        content: Vec<GeminiContent>,
+    },
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -255,7 +251,7 @@ async fn q(ctx: poise::Context<'_, Data, Error>, #[rest] input: Option<String>) 
     };
 
     let system_instruction = build_system_instruction(data.prompt);
-    let contents = build_contents(
+    let steps = build_input_steps(
         history,
         display_name(
             &msg.author.name,
@@ -277,7 +273,7 @@ async fn q(ctx: poise::Context<'_, Data, Error>, #[rest] input: Option<String>) 
             }
         };
 
-        call_gemini(data, system_instruction, contents).await
+        call_gemini(build_gemini_request(data, system_instruction, steps)).await
     };
     let answer = match answer {
         Ok(answer) => answer,
@@ -424,84 +420,57 @@ fn build_system_instruction(prompt: &str) -> String {
     )
 }
 
-fn build_contents(
+fn build_input_steps(
     history: Vec<HistoryMessage>,
     current_speaker: &str,
     current_input: &str,
-) -> Vec<GeminiContent> {
-    let mut contents = Vec::new();
-
-    for message in history
+) -> Vec<GeminiInputStep> {
+    // 履歴の切り出しで先頭に残ったBot回答は、従来どおり省く。
+    let mut steps: Vec<_> = history
         .into_iter()
-        .chain(std::iter::once(HistoryMessage::User {
-            speaker: current_speaker.to_string(),
-            content: current_input.to_string(),
-        }))
-    {
-        let (role, text) = match message {
-            HistoryMessage::User { speaker, content } => ("user", format!("{speaker}: {content}")),
-            HistoryMessage::Model(content) => ("model", content),
-        };
-
-        if contents.is_empty() && role == "model" {
-            continue;
-        }
-
-        if let Some(last) = contents
-            .last_mut()
-            .filter(|last: &&mut GeminiContent| last.role == Some(role))
-        {
-            last.parts[0].text.push('\n');
-            last.parts[0].text.push_str(&text);
-        } else {
-            contents.push(GeminiContent {
-                role: Some(role),
-                parts: vec![GeminiPart { text }],
-            });
-        }
-    }
-
-    contents
+        .skip_while(|message| matches!(message, HistoryMessage::Model(_)))
+        .map(|message| match message {
+            HistoryMessage::User { speaker, content } => GeminiInputStep::UserInput {
+                content: [GeminiContent::Text {
+                    text: format!("{speaker}: {content}"),
+                }],
+            },
+            HistoryMessage::Model(text) => GeminiInputStep::ModelOutput {
+                content: [GeminiContent::Text { text }],
+            },
+        })
+        .collect();
+    steps.push(GeminiInputStep::UserInput {
+        content: [GeminiContent::Text {
+            text: format!("{current_speaker}: {current_input}"),
+        }],
+    });
+    steps
 }
 
 fn build_gemini_request(
     data: &Data,
     system_instruction: String,
-    contents: Vec<GeminiContent>,
+    input: Vec<GeminiInputStep>,
 ) -> reqwest::RequestBuilder {
-    let url = format!(
-        "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent",
-        data.config.gemini_model
-    );
     let body = GeminiRequest {
-        system_instruction: GeminiContent {
-            role: None,
-            parts: vec![GeminiPart {
-                text: system_instruction,
-            }],
-        },
-        contents,
+        model: &data.config.gemini_model,
+        system_instruction,
+        input,
+        store: false,
+        stream: false,
     };
     let mut api_key = reqwest::header::HeaderValue::from_str(&data.config.gemini_api_key)
         .expect("GEMINI_API_KEY was validated at startup");
     api_key.set_sensitive(true);
-
     data.http_client
-        .post(url)
+        .post(GEMINI_INTERACTIONS_URL)
         .header("x-goog-api-key", api_key)
         .json(&body)
 }
 
-async fn call_gemini(
-    data: &Data,
-    system_instruction: String,
-    contents: Vec<GeminiContent>,
-) -> Result<String> {
-    let response = build_gemini_request(data, system_instruction, contents)
-        .send()
-        .await
-        .map_err(gemini_http_error)?;
-
+async fn call_gemini(request: reqwest::RequestBuilder) -> Result<String> {
+    let response = request.send().await.map_err(gemini_http_error)?;
     let status = response.status();
     if !status.is_success() {
         if status == StatusCode::TOO_MANY_REQUESTS {
@@ -522,7 +491,7 @@ fn gemini_http_error(err: reqwest::Error) -> Error {
     } else if err.is_connect() {
         anyhow!("Gemini HTTP connection failed")
     } else if err.is_decode() {
-        anyhow!("could not decode Gemini response as JSON")
+        anyhow!("could not decode Gemini Interactions response")
     } else if err.is_body() {
         anyhow!("could not read Gemini HTTP response body")
     } else {
@@ -531,29 +500,21 @@ fn gemini_http_error(err: reqwest::Error) -> Error {
 }
 
 fn extract_gemini_answer(response: GeminiResponse) -> Result<String> {
-    if let Some(reason) = response
-        .prompt_feedback
-        .and_then(|feedback| feedback.block_reason)
-    {
-        return Err(anyhow!("Gemini blocked the prompt (blockReason={reason})"));
+    if !matches!(response.status, InteractionStatus::Completed) {
+        return Err(anyhow!("Gemini interaction did not complete"));
     }
-    let candidate = response
-        .candidates
-        .first()
-        .ok_or_else(|| anyhow!("Gemini returned no candidates"))?;
-    let answer = candidate
-        .content
+    let Some(GeminiOutputStep::ModelOutput { content }) = response.steps.last() else {
+        return Err(anyhow!("Gemini returned no terminal model output"));
+    };
+    let answer = content
         .iter()
-        .flat_map(|content| &content.parts)
-        .filter(|part| !part.thought)
-        .map(|part| part.text.as_str())
+        .map(|part| match part {
+            GeminiContent::Text { text } => text.as_str(),
+        })
         .collect::<String>();
     let answer = answer.trim();
     if answer.is_empty() {
-        let reason = candidate.finish_reason.as_deref().unwrap_or("unspecified");
-        return Err(anyhow!(
-            "Gemini returned an empty answer (finishReason={reason})"
-        ));
+        return Err(anyhow!("Gemini returned an empty answer"));
     }
     Ok(answer.to_owned())
 }
@@ -576,44 +537,61 @@ mod tests {
     use serde_json::{json, Value};
 
     #[test]
-    fn builds_the_same_request_body_for_both_flash_lite_models() {
-        for model in ["gemini-3.5-flash-lite", "gemini-2.5-flash-lite"] {
-            let data = gemini_test_data(model.into(), "test-key".into()).unwrap();
-            let request = build_gemini_request(
-                &data,
-                "persona".into(),
-                build_contents(
-                    vec![
-                        HistoryMessage::User {
-                            speaker: "Alice".into(),
-                            content: "hello".into(),
-                        },
-                        HistoryMessage::Model("hi".into()),
-                    ],
-                    "Bob",
-                    "question",
-                ),
-            )
-            .build()
-            .unwrap();
-            assert_eq!(request.method(), reqwest::Method::POST);
-            assert_eq!(
-                request.url().as_str(),
-                format!("https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"),
-            );
-            let body = request.body().unwrap().as_bytes().unwrap();
-            assert_eq!(
-                serde_json::from_slice::<Value>(body).unwrap(),
-                json!({
-                    "systemInstruction": {"parts": [{"text": "persona"}]},
-                    "contents": [
-                        {"role": "user", "parts": [{"text": "Alice: hello"}]},
-                        {"role": "model", "parts": [{"text": "hi"}]},
-                        {"role": "user", "parts": [{"text": "Bob: question"}]}
-                    ]
-                })
-            );
-        }
+    fn builds_interactions_request_with_separate_system_instruction_and_steps() {
+        let data = gemini_test_data("gemini-3.5-flash-lite".into(), "test-key".into()).unwrap();
+        let system_instruction = build_system_instruction(data.prompt);
+        let request = build_gemini_request(
+            &data,
+            system_instruction.clone(),
+            build_input_steps(
+                vec![
+                    HistoryMessage::User {
+                        speaker: "ミナ".into(),
+                        content: "1行目\n2行目".into(),
+                    },
+                    HistoryMessage::User {
+                        speaker: "WeatherBot".into(),
+                        content: "晴れ".into(),
+                    },
+                    HistoryMessage::Model("過去の回答\n続き".into()),
+                    HistoryMessage::Model("別の回答".into()),
+                    HistoryMessage::User {
+                        speaker: "レン".into(),
+                        content: "了解".into(),
+                    },
+                ],
+                "ミナ",
+                "現在の質問\n続き",
+            ),
+        )
+        .build()
+        .unwrap();
+        assert_eq!(request.method(), reqwest::Method::POST);
+        assert_eq!(
+            request.url().as_str(),
+            "https://generativelanguage.googleapis.com/v1/interactions"
+        );
+        let key = &request.headers()["x-goog-api-key"];
+        assert_eq!(key, "test-key");
+        assert!(key.is_sensitive());
+        let body = request.body().unwrap().as_bytes().unwrap();
+        assert_eq!(
+            serde_json::from_slice::<Value>(body).unwrap(),
+            json!({
+                "model": "gemini-3.5-flash-lite",
+                "system_instruction": system_instruction,
+                "store": false,
+                "stream": false,
+                "input": [
+                    {"type": "user_input", "content": [{"type": "text", "text": "ミナ: 1行目\n2行目"}]},
+                    {"type": "user_input", "content": [{"type": "text", "text": "WeatherBot: 晴れ"}]},
+                    {"type": "model_output", "content": [{"type": "text", "text": "過去の回答\n続き"}]},
+                    {"type": "model_output", "content": [{"type": "text", "text": "別の回答"}]},
+                    {"type": "user_input", "content": [{"type": "text", "text": "レン: 了解"}]},
+                    {"type": "user_input", "content": [{"type": "text", "text": "ミナ: 現在の質問\n続き"}]}
+                ]
+            })
+        );
     }
 
     fn parse_answer(response: Value) -> Result<String> {
@@ -621,44 +599,106 @@ mod tests {
     }
 
     #[test]
-    fn joins_only_final_text_from_first_candidate() {
-        let answer = parse_answer(json!({"candidates": [
-            {"content": {"parts": [
-                {"text": "internal summary", "thought": true},
-                {"text": " answer", "thoughtSignature": "opaque"},
-                {"functionCall": {"name": "unused"}},
-                {"text": " text ", "thought": false}
-            ]}},
-            {"content": {"parts": [{"text": "other candidate"}]}}
-        ]}))
-        .unwrap();
-        assert_eq!(answer, "answer text");
+    fn extracts_answer_from_phase_one_capture() {
+        let response = serde_json::from_str(CAPTURED_RESPONSE).unwrap();
+        assert_eq!(
+            extract_gemini_answer(response).unwrap(),
+            "アンタねぇ、さっき言ったでしょ！「銀河サンド」よ！もう、物忘れ激しいんだから…仕方ないんだからね！しっかり覚えてよね！"
+        );
     }
 
     #[test]
-    fn diagnoses_responses_without_final_text() {
-        for (response, expected) in [
+    fn joins_only_terminal_model_output_text_in_order() {
+        let answer = parse_answer(json!({
+            "id": "interaction-id",
+            "status": "completed",
+            "steps": [
+                {"type": "user_input", "content": [{"type": "text", "text": "question"}]},
+                {"type": "model_output", "content": [{"type": "text", "text": "earlier answer"}]},
+                {"type": "thought", "signature": "opaque", "summary": [{"type": "text", "text": "internal summary"}]},
+                {"type": "model_output", "content": [
+                    {"type": "text", "text": " first", "signature": "opaque"},
+                    {"type": "text", "text": "\nsecond "}
+                ]}
+            ]
+        }))
+        .unwrap();
+        assert_eq!(answer, "first\nsecond");
+    }
+
+    #[test]
+    fn rejects_incomplete_empty_or_unexpected_interaction_responses() {
+        let text_output = json!({"type": "model_output", "content": [
+            {"type": "text", "text": "possible answer"}
+        ]});
+        for (label, response) in [
+            ("missing status", json!({"steps": [text_output]})),
             (
-                json!({"promptFeedback": {"blockReason": "SAFETY"}}),
-                "blockReason=SAFETY",
+                "incomplete",
+                json!({"status": "incomplete", "steps": [text_output]}),
             ),
-            (json!({"candidates": []}), "no candidates"),
             (
-                json!({"candidates": [{"finishReason": "SAFETY"}]}),
-                "finishReason=SAFETY",
+                "requires action",
+                json!({"status": "requires_action", "steps": [text_output]}),
             ),
             (
-                json!({"candidates": [{"finishReason": "MAX_TOKENS", "content": {"parts": [
-                    {"text": "summary", "thought": true},
-                    {"text": " "}
-                ]}}]}),
-                "finishReason=MAX_TOKENS",
+                "unknown status",
+                json!({"status": "future_status", "steps": [text_output]}),
+            ),
+            ("missing steps", json!({"status": "completed"})),
+            ("empty steps", json!({"status": "completed", "steps": []})),
+            (
+                "missing terminal output",
+                json!({"status": "completed", "steps": [
+                    text_output, {"type": "thought", "signature": "opaque"}
+                ]}),
+            ),
+            (
+                "missing content",
+                json!({"status": "completed", "steps": [
+                    {"type": "model_output"}
+                ]}),
+            ),
+            (
+                "empty content",
+                json!({"status": "completed", "steps": [
+                    {"type": "model_output", "content": []}
+                ]}),
+            ),
+            (
+                "blank answer",
+                json!({"status": "completed", "steps": [
+                    {"type": "model_output", "content": [{"type": "text", "text": " \n "}]}
+                ]}),
+            ),
+            (
+                "missing text",
+                json!({"status": "completed", "steps": [
+                    {"type": "model_output", "content": [{"type": "text"}]}
+                ]}),
+            ),
+            (
+                "unknown step",
+                json!({"status": "completed", "steps": [
+                    {"type": "future_step"}, text_output
+                ]}),
+            ),
+            (
+                "unknown content",
+                json!({"status": "completed", "steps": [
+                    {"type": "model_output", "content": [
+                        {"type": "text", "text": "possible answer"}, {"type": "future_content"}
+                    ]}
+                ]}),
+            ),
+            (
+                "tool request",
+                json!({"status": "completed", "steps": [
+                    {"type": "function_call", "name": "tool", "arguments": {}}, text_output
+                ]}),
             ),
         ] {
-            assert!(parse_answer(response)
-                .unwrap_err()
-                .to_string()
-                .contains(expected));
+            assert!(parse_answer(response).is_err(), "{label}");
         }
     }
 
@@ -681,6 +721,92 @@ mod tests {
         })
     }
 
+    async fn call_local_gemini(
+        status: &str,
+        body: &'static str,
+        stall_body: bool,
+    ) -> Result<String> {
+        use std::{
+            io::{BufRead, BufReader, Write},
+            net::TcpListener,
+            sync::mpsc,
+            thread,
+        };
+
+        let listener = TcpListener::bind("127.0.0.1:0")?;
+        let client = reqwest::Client::builder()
+            .no_proxy()
+            .timeout(if stall_body {
+                Duration::from_millis(500)
+            } else {
+                HTTP_TIMEOUT
+            })
+            .build()?;
+        let request = client.post(format!("http://{}/v1/interactions", listener.local_addr()?));
+        let (finished, client_finished) = mpsc::channel::<()>();
+        let headers = format!(
+            "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            body.len()
+        );
+        let server = thread::spawn(move || -> std::io::Result<()> {
+            let (mut socket, _) = listener.accept()?;
+            for line in BufReader::new(&socket).lines() {
+                if line?.is_empty() {
+                    break;
+                }
+            }
+            if stall_body {
+                socket.write_all(headers.as_bytes())?;
+                let _ = client_finished.recv();
+            } else {
+                socket.write_all(format!("{headers}{body}").as_bytes())?;
+            }
+            Ok(())
+        });
+
+        let answer = call_gemini(request).await;
+        drop(finished);
+        server.join().expect("local HTTP server panicked")?;
+        answer
+    }
+
+    const CAPTURED_RESPONSE: &str = include_str!("../tests/fixtures/interactions-p03.json");
+
+    #[tokio::test]
+    async fn checks_http_status_before_using_interaction_response() {
+        assert!(call_local_gemini("200 OK", CAPTURED_RESPONSE, false)
+            .await
+            .unwrap()
+            .contains("銀河サンド"));
+        for (status, expected) in [
+            ("500 Internal Server Error", "500 Internal Server Error"),
+            ("429 Too Many Requests", "429 Too Many Requests"),
+        ] {
+            let error = call_local_gemini(status, CAPTURED_RESPONSE, false)
+                .await
+                .unwrap_err();
+            assert_eq!(
+                error.to_string(),
+                format!("Gemini returned status {expected}")
+            );
+        }
+        assert_eq!(
+            call_local_gemini("200 OK", "{", false)
+                .await
+                .unwrap_err()
+                .to_string(),
+            "could not decode Gemini Interactions response"
+        );
+    }
+
+    #[tokio::test]
+    async fn times_out_while_waiting_for_the_response_body() {
+        let error = call_local_gemini("200 OK", CAPTURED_RESPONSE, true)
+            .await
+            .unwrap_err();
+        assert_eq!(error.to_string(), "Gemini HTTP request timed out");
+    }
+
     #[tokio::test]
     #[ignore = "requires GEMINI_MODEL, GEMINI_API_KEY and network access"]
     async fn gemini_live() -> Result<()> {
@@ -688,20 +814,30 @@ mod tests {
             required_env("GEMINI_MODEL")?,
             required_env("GEMINI_API_KEY")?,
         )?;
-        let contents = build_contents(
+        let steps = build_input_steps(
             vec![
+                HistoryMessage::Model("履歴先頭の回答".into()),
                 HistoryMessage::User {
-                    speaker: "Tester".into(),
-                    content: "Say PING.".into(),
+                    speaker: "ミナ".into(),
+                    content: "合言葉を決めて。".into(),
                 },
-                HistoryMessage::Model("PING".into()),
+                HistoryMessage::Model("合言葉は銀河サンドよ。".into()),
+                HistoryMessage::User {
+                    speaker: "WeatherBot".into(),
+                    content: "今日の天気は晴れです".into(),
+                },
             ],
-            "Tester",
-            "Reply with exactly PONG.",
+            "レン",
+            "前に決めた合言葉は？",
         );
-        let answer = call_gemini(&data, "Return only the requested word.".into(), contents).await?;
+        let answer = call_gemini(build_gemini_request(
+            &data,
+            build_system_instruction(data.prompt),
+            steps,
+        ))
+        .await?;
         anyhow::ensure!(
-            answer == "PONG",
+            answer.contains("銀河サンド"),
             "Gemini returned unexpected smoke-test text"
         );
         Ok(())
@@ -737,6 +873,17 @@ mod tests {
     }
 
     #[test]
+    fn caps_discord_reply_at_1900_characters() {
+        let at_limit = "あ".repeat(1_900);
+        assert_eq!(truncate_reply(&at_limit, MAX_REPLY_CHARS), at_limit);
+        let over_limit = "あ".repeat(1_901);
+        assert_eq!(
+            truncate_reply(&over_limit, MAX_REPLY_CHARS),
+            format!("{}…", "あ".repeat(1_899))
+        );
+    }
+
+    #[test]
     fn rejects_empty_input() {
         assert_eq!(validate_input(" \n\t"), Err(InputError::Empty));
     }
@@ -763,61 +910,72 @@ mod tests {
     }
 
     #[test]
-    fn builds_gemini_contents_from_discord_turns() {
-        let contents = build_contents(
-            vec![
-                HistoryMessage::User {
-                    speaker: "tororoMeshi".to_string(),
-                    content: "A".to_string(),
-                },
-                HistoryMessage::User {
-                    speaker: "WeatherBot".to_string(),
-                    content: "今日の天気は晴れです".to_string(),
-                },
-                HistoryMessage::Model("過去の回答".to_string()),
-                HistoryMessage::User {
-                    speaker: "tororoMeshi".to_string(),
-                    content: "C".to_string(),
-                },
-            ],
-            "tororoMeshi",
-            "現在の質問",
-        );
-
-        assert_eq!(contents.len(), 3);
-        assert_eq!(contents[0].role, Some("user"));
+    fn sends_only_current_question_when_history_is_empty() {
         assert_eq!(
-            contents[0].parts[0].text,
-            "tororoMeshi: A\nWeatherBot: 今日の天気は晴れです"
+            build_input_steps(Vec::new(), "ミナ", "質問"),
+            vec![GeminiInputStep::UserInput {
+                content: [GeminiContent::Text {
+                    text: "ミナ: 質問".into()
+                }]
+            }]
         );
-        assert_eq!(contents[1].role, Some("model"));
-        assert_eq!(contents[1].parts[0].text, "過去の回答");
-        assert!(!contents[1].parts[0].text.contains("Bot:"));
-        assert_eq!(contents[2].role, Some("user"));
-        assert_eq!(
-            contents[2].parts[0].text,
-            "tororoMeshi: C\ntororoMeshi: 現在の質問"
-        );
-        assert!(contents.iter().all(|content| !content.parts[0]
-            .text
-            .contains("[Conversation history]")
-            && !content.parts[0].text.contains("[Current speaker]")
-            && !content.parts[0].text.contains("[Current request]")));
     }
 
     #[test]
-    fn drops_leading_model_turn_to_keep_gemini_contents_valid() {
-        let contents = build_contents(
-            vec![HistoryMessage::Model(
-                "切り詰められた過去の回答".to_string(),
-            )],
-            "tororoMeshi",
-            "現在の質問",
+    fn drops_only_leading_model_steps_as_before() {
+        let user = HistoryMessage::User {
+            speaker: "ミナ".into(),
+            content: "過去の質問".into(),
+        };
+        let answer = HistoryMessage::Model("過去の回答".into());
+        assert_eq!(
+            build_input_steps(
+                vec![
+                    HistoryMessage::Model("先頭の回答".into()),
+                    HistoryMessage::Model("続く回答".into()),
+                    user,
+                    answer,
+                ],
+                "ミナ",
+                "質問",
+            ),
+            vec![
+                GeminiInputStep::UserInput {
+                    content: [GeminiContent::Text {
+                        text: "ミナ: 過去の質問".into()
+                    }]
+                },
+                GeminiInputStep::ModelOutput {
+                    content: [GeminiContent::Text {
+                        text: "過去の回答".into()
+                    }]
+                },
+                GeminiInputStep::UserInput {
+                    content: [GeminiContent::Text {
+                        text: "ミナ: 質問".into()
+                    }]
+                }
+            ]
         );
+    }
 
-        assert_eq!(contents.len(), 1);
-        assert_eq!(contents[0].role, Some("user"));
-        assert_eq!(contents[0].parts[0].text, "tororoMeshi: 現在の質問");
+    #[test]
+    fn keeps_latest_twenty_history_steps_plus_current_question() {
+        let history = (0..=MAX_HISTORY_LIMIT)
+            .map(|n| HistoryMessage::User {
+                speaker: "ミナ".into(),
+                content: n.to_string(),
+            })
+            .collect();
+        let steps = build_input_steps(limit_history(history, MAX_HISTORY_LIMIT), "レン", "質問");
+        let expected: Vec<_> = (1..=MAX_HISTORY_LIMIT)
+            .map(|n| format!("ミナ: {n}"))
+            .chain(std::iter::once("レン: 質問".into()))
+            .map(|text| GeminiInputStep::UserInput {
+                content: [GeminiContent::Text { text }],
+            })
+            .collect();
+        assert_eq!(steps, expected);
     }
 
     #[test]

@@ -8,13 +8,13 @@
 - 指定チャンネルの直近メッセージが会話コンテキストとしてGeminiへ送信されます。機密情報を書き込むチャンネルでは使わないでください。
 - Bot自身はDBなどへ会話履歴を永続保存しません。Discord上の履歴だけを参照するステートレス構成です。
 - 複数人の会話ではDiscord表示名を話者識別に使います。表示名はサーバーニックネーム、グローバル表示名、usernameの順で解決します。
-- Gemini APIでは、人格・応答ルール・Discord表示名による会話形式を`systemInstruction`へ送信します。
-- Discord履歴と現在の質問は`contents[]`の会話ターンとして送信します。人間・外部Botは`role=user`、このBot自身の過去回答だけは`role=model`とし、連続する同一roleは1つのContentへまとめます。複数人は`<Discord表示名>: <発言>`で識別します。
+- 質問ごとに Gemini Interactions REST v1 の `POST /v1/interactions` を呼び出します。`model` に `GEMINI_MODEL`、`system_instruction` に人格・応答ルール・Discord表示名による会話形式を指定します。`store: false` と `stream: false` を指定し、`previous_interaction_id` は省略します。
+- Discord履歴の発言を古い順に `input` に入れ、現在の質問を末尾に追加します。各発言は1つのStepと `text` Contentで表します。人間・外部Botは `user_input` の `<Discord表示名>: <発言>`、自身のBotの過去回答は `model_output` の本文です。履歴の先頭に連続する自身のBotの回答は省きます。履歴が空なら現在の質問だけを送ります。
 - ユーザーごとの5秒クールダウンと最大2件の同時実行制限はプロセス内だけで保持します。再起動するとクールダウン状態は消えます。
-- 質問は1,500文字、Discordへの返信は1,900文字までに制限します。
+- 質問は1,500文字、Discordへの返信は1,900文字までに制限します。人格プロンプトでは140文字以内で回答するよう指示します。
 - GeminiへのHTTPリクエストは、応答本文の受信を含めて20秒でタイムアウトします。
 - 推論設定はモデルの既定値を使います。3.5 Flash-Liteの既定の思考レベルは `MINIMAL` です。 [Google公式の思考設定](https://ai.google.dev/gemini-api/docs/thinking)
-- Geminiの応答からは最初の候補の最終回答テキストだけをDiscordへ返します。`thought: true` のパートは返信から除外し、次のターンはDiscordにあるテキスト履歴から再構築します。
+- HTTP成功と `status: completed` を確認し、終端の `model_output` にある `text` Contentを順に連結して返信します。思考・署名・Interaction IDは返信にも次のリクエストにも使いません。空回答や不完全な応答、未知のStepや回答Content、ツール実行要求はエラーとして扱い、Discordでは共通エラーメッセージを返します。
 
 ## 構成
 
@@ -57,20 +57,22 @@ Discord Developer PortalではMessage Content Intentを有効にし、Botには�
 
 ## Format、Lint、テスト
 
+Dockerfileのビルド環境と同じ Rust 1.92 で実行します。
+
 ```bash
 cd chat-bot
 cargo fmt --check
-cargo check
-cargo test
+cargo check --locked
+cargo test --locked
 cargo clippy --all-targets --all-features -- -D warnings
 ```
 
 `chat-bot/lint.sh` はDocker上でfmt、check、test、clippyを実行し、その後にTrivyによるイメージスキャンを行います。
 
-3.5 Flash-Lite の実API確認が必要な場合は、既存の無料枠プロジェクトと同じ `GEMINI_API_KEY` をシェル環境に設定し、`chat-bot/` から次のテストを1回実行します。送信するデータは合成した会話だけです。HTTP 429 が返った場合は検証を停止します。
+製品のRust実装を通した実API確認は、承認後に `chat-bot/` から次のテストを1回実行します。既存の無料枠プロジェクトの `GEMINI_API_KEY` をシェル環境に設定します。先頭にBotの回答がある合成履歴を製品コードで変換し、後続のBot回答に含まれる合言葉を返信から取得できることを確認します。HTTP 429 が返った場合は検証を停止します。
 
 ```bash
-GEMINI_MODEL=gemini-3.5-flash-lite cargo test tests::gemini_live -- --ignored --exact
+GEMINI_MODEL=gemini-3.5-flash-lite cargo test --locked tests::gemini_live -- --ignored --exact
 ```
 
 ## Dockerビルド
@@ -107,7 +109,7 @@ kubectl apply -f yaml/deploy.yaml
 
 このBotはHTTPサーバーを持たないため、Service、containerPort、HTTPヘルスチェックは不要です。
 
-### 既存環境での Gemini 3.5 Flash-Lite への移行
+### 既存環境での Interactions REST v1 への移行
 
 1. 本番反映の承認を得てから、対象のKubernetesコンテキストを確認します。現在のDeploymentのリビジョン、イメージタグ、設定モデルを控えます。
 2. 移行差分を含むソースを確定し、未使用の固定タグでイメージをビルドします。[Dockerビルド](#dockerビルド) の手順でDocker Hubへpushします。
@@ -125,11 +127,11 @@ kubectl -n chat-bot logs deployment/chat-bot --tail=50
 
 ### 切り戻し
 
-同じイメージで 2.5 Flash-Lite に戻す場合は、以下を実行します。運用するマニフェストにも `GEMINI_MODEL=gemini-2.5-flash-lite` を反映します。
+API移行を切り戻す場合は、移行前に控えたDeploymentのリビジョンを指定します。運用するマニフェストにも移行前のイメージタグとモデル設定を反映します。
 
 ```bash
-kubectl -n chat-bot set env deployment/chat-bot GEMINI_MODEL=gemini-2.5-flash-lite
+kubectl -n chat-bot rollout undo deployment/chat-bot --to-revision=番号
 kubectl -n chat-bot rollout status deployment/chat-bot
 ```
 
-イメージも戻す場合は、2.5 Flash-Lite で稼働していたリビジョン番号で `kubectl -n chat-bot rollout undo deployment/chat-bot --to-revision=番号` を実行します。運用するマニフェストのイメージタグも戻します。どちらの場合もロールアウト後に `/q` を1回実行し、応答とログを確認します。HTTP 429 の場合は確認を停止します。
+ロールアウト後に `/q` を1回実行し、応答とログを確認します。HTTP 429 の場合は確認を停止します。
