@@ -1,0 +1,38 @@
+{
+  "status": "completed",
+  "usage": {
+    "total_tokens": 243,
+    "total_input_tokens": 201,
+    "input_tokens_by_modality": [
+      {
+        "modality": "text",
+        "tokens": 201
+      }
+    ],
+    "total_cached_tokens": 0,
+    "total_output_tokens": 42,
+    "total_tool_use_tokens": 0,
+    "total_thought_tokens": 0,
+    "initial_input_tokens": 201
+  },
+  "created": "2026-12-13T07:02:56Z",
+  "updated": "2026-12-13T07:02:56Z",
+  "service_tier": "standard",
+  "steps": [
+    {
+      "signature": "[REDACTED]",
+      "type": "thought"
+    },
+    {
+      "content": [
+        {
+          "text": "Alice: え、アンタ昨日も言ったでしょ！私よ、私！今日は朝の9時集合だから遅刻しないでよねっ。…まったく、寝坊したら置いてくんだから！",
+          "type": "text"
+        }
+      ],
+      "type": "model_output"
+    }
+  ],
+  "object": "interaction",
+  "model": "gemini-3.5-flash-lite"
+}
