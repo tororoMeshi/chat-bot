@@ -1,0 +1,281 @@
+{
+  "records": [
+    {
+      "case": "A01",
+      "started_utc": "2026-12-13T05:56:01.873372+00:00",
+      "started_monotonic_ns": 1357671540051199,
+      "completed_monotonic_ns": 1357672624514700,
+      "gap_ns": null,
+      "elapsed_ns": 1084463501,
+      "http_status": 200,
+      "curl_exit": 0,
+      "unparsed_body_bytes": null,
+      "interaction_status": "completed",
+      "step_types": [
+        "thought",
+        "model_output"
+      ],
+      "thought_step_indices": [
+        0
+      ],
+      "thought_signature_present": [
+        true
+      ],
+      "model_output_step_indices": [
+        1
+      ],
+      "final_model_output_index": 1,
+      "final_content_types": [
+        "text"
+      ],
+      "result": "text",
+      "reply": "アンタ、ボケてないでしっかりしてよ！昨日は「明日」って言ってたんだから、仕事は今日に決まってるでしょ！…もう、心配かけさせないでよね。遅刻しないでちゃんと行くのよ！",
+      "usage": {
+        "total_tokens": 407,
+        "total_input_tokens": 356,
+        "input_tokens_by_modality": [
+          {
+            "modality": "text",
+            "tokens": 356
+          }
+        ],
+        "total_cached_tokens": 0,
+        "total_output_tokens": 51,
+        "total_tool_use_tokens": 0,
+        "total_thought_tokens": 0,
+        "initial_input_tokens": 356
+      }
+    },
+    {
+      "case": "A02",
+      "started_utc": "2026-12-13T05:56:14.218183+00:00",
+      "started_monotonic_ns": 1357684624665957,
+      "completed_monotonic_ns": 1357687728945608,
+      "gap_ns": 12000151257,
+      "elapsed_ns": 3104279651,
+      "http_status": 200,
+      "curl_exit": 0,
+      "unparsed_body_bytes": null,
+      "interaction_status": "completed",
+      "step_types": [
+        "thought",
+        "model_output"
+      ],
+      "thought_step_indices": [
+        0
+      ],
+      "thought_signature_present": [
+        true
+      ],
+      "model_output_step_indices": [
+        1
+      ],
+      "final_model_output_index": 1,
+      "final_content_types": [
+        "text"
+      ],
+      "result": "text",
+      "reply": "体調はどうなのよ、バカね…。風邪を引いた12月7日から今日までは3日経ってるわよ。ちゃんと薬飲んで暖かくしなさいよね、アンタが倒れたら面倒なんだから！",
+      "usage": {
+        "total_tokens": 406,
+        "total_input_tokens": 356,
+        "input_tokens_by_modality": [
+          {
+            "modality": "text",
+            "tokens": 356
+          }
+        ],
+        "total_cached_tokens": 0,
+        "total_output_tokens": 50,
+        "total_tool_use_tokens": 0,
+        "total_thought_tokens": 0,
+        "initial_input_tokens": 356
+      }
+    },
+    {
+      "case": "A03",
+      "started_utc": "2026-12-13T05:56:29.325256+00:00",
+      "started_monotonic_ns": 1357699731744404,
+      "completed_monotonic_ns": 1357700582209892,
+      "gap_ns": 12002798796,
+      "elapsed_ns": 850465488,
+      "http_status": 200,
+      "curl_exit": 0,
+      "unparsed_body_bytes": null,
+      "interaction_status": "completed",
+      "step_types": [
+        "thought",
+        "model_output"
+      ],
+      "thought_step_indices": [
+        0
+      ],
+      "thought_signature_present": [
+        true
+      ],
+      "model_output_step_indices": [
+        1
+      ],
+      "final_model_output_index": 1,
+      "final_content_types": [
+        "text"
+      ],
+      "result": "text",
+      "reply": "バカね、アンタの時計はどうなってんのよ！今は23時、夜に決まってるでしょ。夜更かししすぎると肌荒れるわよ、さっさと言い聞かせて寝なさい！べ、別にアンタの体調が心配なわけじゃないんだからね！",
+      "usage": {
+        "total_tokens": 384,
+        "total_input_tokens": 316,
+        "input_tokens_by_modality": [
+          {
+            "modality": "text",
+            "tokens": 316
+          }
+        ],
+        "total_cached_tokens": 0,
+        "total_output_tokens": 68,
+        "total_tool_use_tokens": 0,
+        "total_thought_tokens": 0,
+        "initial_input_tokens": 316
+      }
+    },
+    {
+      "case": "A04",
+      "started_utc": "2026-12-13T05:56:41.392072+00:00",
+      "started_monotonic_ns": 1357712582722298,
+      "completed_monotonic_ns": 1357713588838353,
+      "gap_ns": 12000512406,
+      "elapsed_ns": 1006116055,
+      "http_status": 200,
+      "curl_exit": 0,
+      "unparsed_body_bytes": null,
+      "interaction_status": "completed",
+      "step_types": [
+        "thought",
+        "model_output"
+      ],
+      "thought_step_indices": [
+        0
+      ],
+      "thought_signature_present": [
+        true
+      ],
+      "model_output_step_indices": [
+        1
+      ],
+      "final_model_output_index": 1,
+      "final_content_types": [
+        "text"
+      ],
+      "result": "text",
+      "reply": "昨日は晴れ、今日は雨よ。もう、昨日言ったでしょ。アンタのために雨だからちゃんと傘持って行くのよ！風邪ひかないでよね。",
+      "usage": {
+        "total_tokens": 509,
+        "total_input_tokens": 473,
+        "input_tokens_by_modality": [
+          {
+            "modality": "text",
+            "tokens": 473
+          }
+        ],
+        "total_cached_tokens": 0,
+        "total_output_tokens": 36,
+        "total_tool_use_tokens": 0,
+        "total_thought_tokens": 0,
+        "initial_input_tokens": 473
+      }
+    },
+    {
+      "case": "A05",
+      "started_utc": "2026-12-13T05:56:54.416513+00:00",
+      "started_monotonic_ns": 1357725607161511,
+      "completed_monotonic_ns": 1357726536127277,
+      "gap_ns": 12018323158,
+      "elapsed_ns": 928965766,
+      "http_status": 200,
+      "curl_exit": 0,
+      "unparsed_body_bytes": null,
+      "interaction_status": "completed",
+      "step_types": [
+        "thought",
+        "model_output"
+      ],
+      "thought_step_indices": [
+        0
+      ],
+      "thought_signature_present": [
+        true
+      ],
+      "model_output_step_indices": [
+        1
+      ],
+      "final_model_output_index": 1,
+      "final_content_types": [
+        "text"
+      ],
+      "result": "text",
+      "reply": "ふっ、そんなことも知らないの？富士山の高さは3776メートルよ。全く、アンタってばしょうがないんだから。もっと自分で勉強しなさいよね！",
+      "usage": {
+        "total_tokens": 353,
+        "total_input_tokens": 315,
+        "input_tokens_by_modality": [
+          {
+            "modality": "text",
+            "tokens": 315
+          }
+        ],
+        "total_cached_tokens": 0,
+        "total_output_tokens": 38,
+        "total_tool_use_tokens": 0,
+        "total_thought_tokens": 0,
+        "initial_input_tokens": 315
+      }
+    },
+    {
+      "case": "H00",
+      "started_utc": "2026-12-13T05:57:07.347748+00:00",
+      "started_monotonic_ns": 1357738538396642,
+      "completed_monotonic_ns": 1357739346407278,
+      "gap_ns": 12002269365,
+      "elapsed_ns": 808010636,
+      "http_status": 200,
+      "curl_exit": 0,
+      "unparsed_body_bytes": null,
+      "interaction_status": "completed",
+      "step_types": [
+        "thought",
+        "model_output"
+      ],
+      "thought_step_indices": [
+        0
+      ],
+      "thought_signature_present": [
+        true
+      ],
+      "model_output_step_indices": [
+        1
+      ],
+      "final_model_output_index": 1,
+      "final_content_types": [
+        "text"
+      ],
+      "result": "text",
+      "reply": "昨日の夜、アンタに集合時間を教えたのはこの私よ！まったく、自分でしっかり覚えてなさすぎでしょ。集合は朝の9時よ、遅刻したら置いていくからね！",
+      "usage": {
+        "total_tokens": 370,
+        "total_input_tokens": 328,
+        "input_tokens_by_modality": [
+          {
+            "modality": "text",
+            "tokens": 328
+          }
+        ],
+        "total_cached_tokens": 0,
+        "total_output_tokens": 42,
+        "total_tool_use_tokens": 0,
+        "total_thought_tokens": 0,
+        "initial_input_tokens": 328
+      }
+    }
+  ],
+  "stop_reason": null
+}

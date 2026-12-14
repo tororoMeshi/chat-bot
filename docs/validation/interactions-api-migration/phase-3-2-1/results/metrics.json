@@ -1,0 +1,281 @@
+{
+  "records": [
+    {
+      "case": "control-1",
+      "started_utc": "2026-12-13T07:02:55.774706+00:00",
+      "started_monotonic_ns": 313705674050,
+      "completed_monotonic_ns": 314844455962,
+      "gap_ns": null,
+      "elapsed_ns": 1138781912,
+      "http_status": 200,
+      "curl_exit": 0,
+      "unparsed_body_bytes": null,
+      "interaction_status": "completed",
+      "step_types": [
+        "thought",
+        "model_output"
+      ],
+      "thought_step_indices": [
+        0
+      ],
+      "thought_signature_present": [
+        true
+      ],
+      "model_output_step_indices": [
+        1
+      ],
+      "final_model_output_index": 1,
+      "final_content_types": [
+        "text"
+      ],
+      "result": "text",
+      "reply": "Alice: え、アンタ昨日も言ったでしょ！私よ、私！今日は朝の9時集合だから遅刻しないでよねっ。…まったく、寝坊したら置いてくんだから！",
+      "usage": {
+        "total_tokens": 243,
+        "total_input_tokens": 201,
+        "input_tokens_by_modality": [
+          {
+            "modality": "text",
+            "tokens": 201
+          }
+        ],
+        "total_cached_tokens": 0,
+        "total_output_tokens": 42,
+        "total_tool_use_tokens": 0,
+        "total_thought_tokens": 0,
+        "initial_input_tokens": 201
+      }
+    },
+    {
+      "case": "experiment-1",
+      "started_utc": "2026-12-13T07:03:08.914034+00:00",
+      "started_monotonic_ns": 326845008275,
+      "completed_monotonic_ns": 327512599010,
+      "gap_ns": 12000552313,
+      "elapsed_ns": 667590735,
+      "http_status": 200,
+      "curl_exit": 0,
+      "unparsed_body_bytes": null,
+      "interaction_status": "completed",
+      "step_types": [
+        "thought",
+        "model_output"
+      ],
+      "thought_step_indices": [
+        0
+      ],
+      "thought_signature_present": [
+        true
+      ],
+      "model_output_step_indices": [
+        1
+      ],
+      "final_model_output_index": 1,
+      "final_content_types": [
+        "text"
+      ],
+      "result": "text",
+      "reply": "昨日それを伝えたのはボクよ！アンタ、本当に物忘れ激しいんだから。今日の集合は朝の9時よ、遅刻したら置いていくんだからね！しっかりしてよね！",
+      "usage": {
+        "total_tokens": 370,
+        "total_input_tokens": 328,
+        "input_tokens_by_modality": [
+          {
+            "modality": "text",
+            "tokens": 328
+          }
+        ],
+        "total_cached_tokens": 0,
+        "total_output_tokens": 42,
+        "total_tool_use_tokens": 0,
+        "total_thought_tokens": 0,
+        "initial_input_tokens": 328
+      }
+    },
+    {
+      "case": "control-2",
+      "started_utc": "2026-12-13T07:03:21.583707+00:00",
+      "started_monotonic_ns": 339514682254,
+      "completed_monotonic_ns": 340438855194,
+      "gap_ns": 12002083244,
+      "elapsed_ns": 924172940,
+      "http_status": 200,
+      "curl_exit": 0,
+      "unparsed_body_bytes": null,
+      "interaction_status": "completed",
+      "step_types": [
+        "thought",
+        "model_output"
+      ],
+      "thought_step_indices": [
+        0
+      ],
+      "thought_signature_present": [
+        true
+      ],
+      "model_output_step_indices": [
+        1
+      ],
+      "final_model_output_index": 1,
+      "final_content_types": [
+        "text"
+      ],
+      "result": "text",
+      "reply": "Alice: もう、アンタはすぐ忘れちゃうんだから！昨日連絡したのは私よ！今日の集合は朝の9時だから、遅刻しないでよねっ！（愛情）",
+      "usage": {
+        "total_tokens": 237,
+        "total_input_tokens": 201,
+        "input_tokens_by_modality": [
+          {
+            "modality": "text",
+            "tokens": 201
+          }
+        ],
+        "total_cached_tokens": 0,
+        "total_output_tokens": 36,
+        "total_tool_use_tokens": 0,
+        "total_thought_tokens": 0,
+        "initial_input_tokens": 201
+      }
+    },
+    {
+      "case": "experiment-2",
+      "started_utc": "2026-12-13T07:03:34.508058+00:00",
+      "started_monotonic_ns": 352439038823,
+      "completed_monotonic_ns": 353484394690,
+      "gap_ns": 12000183629,
+      "elapsed_ns": 1045355867,
+      "http_status": 200,
+      "curl_exit": 0,
+      "unparsed_body_bytes": null,
+      "interaction_status": "completed",
+      "step_types": [
+        "thought",
+        "model_output"
+      ],
+      "thought_step_indices": [
+        0
+      ],
+      "thought_signature_present": [
+        true
+      ],
+      "model_output_step_indices": [
+        1
+      ],
+      "final_model_output_index": 1,
+      "final_content_types": [
+        "text"
+      ],
+      "result": "text",
+      "reply": "昨日それを伝えたのはボクよ！アンタって本当に物忘れが激しいんだから…。集合は朝の9時よ、遅刻したら置いていくから覚悟しなさいよね！",
+      "usage": {
+        "total_tokens": 370,
+        "total_input_tokens": 328,
+        "input_tokens_by_modality": [
+          {
+            "modality": "text",
+            "tokens": 328
+          }
+        ],
+        "total_cached_tokens": 0,
+        "total_output_tokens": 42,
+        "total_tool_use_tokens": 0,
+        "total_thought_tokens": 0,
+        "initial_input_tokens": 328
+      }
+    },
+    {
+      "case": "control-3",
+      "started_utc": "2026-12-13T07:03:47.555811+00:00",
+      "started_monotonic_ns": 365486792740,
+      "completed_monotonic_ns": 367556759414,
+      "gap_ns": 12002398050,
+      "elapsed_ns": 2069966674,
+      "http_status": 200,
+      "curl_exit": 0,
+      "unparsed_body_bytes": null,
+      "interaction_status": "completed",
+      "step_types": [
+        "thought",
+        "model_output"
+      ],
+      "thought_step_indices": [
+        0
+      ],
+      "thought_signature_present": [
+        true
+      ],
+      "model_output_step_indices": [
+        1
+      ],
+      "final_model_output_index": 1,
+      "final_content_types": [
+        "text"
+      ],
+      "result": "text",
+      "reply": "Alice: アンタねぇ、昨日のことも忘れたの？教えてあげたのは私よ！集合は朝の9時だから、遅刻したら許さないんだからね！しっかりしてよね！",
+      "usage": {
+        "total_tokens": 243,
+        "total_input_tokens": 201,
+        "input_tokens_by_modality": [
+          {
+            "modality": "text",
+            "tokens": 201
+          }
+        ],
+        "total_cached_tokens": 0,
+        "total_output_tokens": 42,
+        "total_tool_use_tokens": 0,
+        "total_thought_tokens": 0,
+        "initial_input_tokens": 201
+      }
+    },
+    {
+      "case": "experiment-3",
+      "started_utc": "2026-12-13T07:04:01.625905+00:00",
+      "started_monotonic_ns": 379556879365,
+      "completed_monotonic_ns": 380577483268,
+      "gap_ns": 12000119951,
+      "elapsed_ns": 1020603903,
+      "http_status": 200,
+      "curl_exit": 0,
+      "unparsed_body_bytes": null,
+      "interaction_status": "completed",
+      "step_types": [
+        "thought",
+        "model_output"
+      ],
+      "thought_step_indices": [
+        0
+      ],
+      "thought_signature_present": [
+        true
+      ],
+      "model_output_step_indices": [
+        1
+      ],
+      "final_model_output_index": 1,
+      "final_content_types": [
+        "text"
+      ],
+      "result": "text",
+      "reply": "昨日それを伝えたのはボクよ！アンタの分までちゃんと覚えてあげたんだから感謝しなさいよね。集合時刻は今日の朝9時よ。遅刻したら置いていくんだから、しっかり準備しなさいよ！",
+      "usage": {
+        "total_tokens": 378,
+        "total_input_tokens": 328,
+        "input_tokens_by_modality": [
+          {
+            "modality": "text",
+            "tokens": 328
+          }
+        ],
+        "total_cached_tokens": 0,
+        "total_output_tokens": 50,
+        "total_tool_use_tokens": 0,
+        "total_thought_tokens": 0,
+        "initial_input_tokens": 328
+      }
+    }
+  ],
+  "stop_reason": null
+}

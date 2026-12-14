@@ -1,0 +1,38 @@
+{
+  "status": "completed",
+  "usage": {
+    "total_tokens": 384,
+    "total_input_tokens": 316,
+    "input_tokens_by_modality": [
+      {
+        "modality": "text",
+        "tokens": 316
+      }
+    ],
+    "total_cached_tokens": 0,
+    "total_output_tokens": 68,
+    "total_tool_use_tokens": 0,
+    "total_thought_tokens": 0,
+    "initial_input_tokens": 316
+  },
+  "created": "2026-12-13T05:56:29Z",
+  "updated": "2026-12-13T05:56:29Z",
+  "service_tier": "standard",
+  "steps": [
+    {
+      "signature": "[REDACTED]",
+      "type": "thought"
+    },
+    {
+      "content": [
+        {
+          "text": "バカね、アンタの時計はどうなってんのよ！今は23時、夜に決まってるでしょ。夜更かししすぎると肌荒れるわよ、さっさと言い聞かせて寝なさい！べ、別にアンタの体調が心配なわけじゃないんだからね！",
+          "type": "text"
+        }
+      ],
+      "type": "model_output"
+    }
+  ],
+  "object": "interaction",
+  "model": "gemini-3.5-flash-lite"
+}

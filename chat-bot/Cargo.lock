@@ -197,6 +197,7 @@ name = "chat-bot"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "chrono",
  "dotenv",
  "poise",
  "reqwest 0.13.1",
